@@ -39,7 +39,9 @@ textarea{min-height:76px;resize:vertical}
 <div class="wrap">
   <div class="top"><div><div class="lbl">Registro de hoy</div><h1>Un cuidado a la vez.</h1><p class="sub">Un registro claro para que siempre estén al tanto.</p><div class="date" id="todayLabel"></div></div>
   <button class="ghost small hidden" id="logoutBtn">Salir</button></div>
+
   <div class="msg" id="msg"></div>
+
   <div class="card" id="authCard">
     <h3 style="margin-top:0">Entrar o crear cuenta</h3>
     <p class="sub">Cada persona usa su propio correo. Solo los correos autorizados pueden ver el registro.</p>
@@ -49,21 +51,38 @@ textarea{min-height:76px;resize:vertical}
     <div class="row"><button id="loginBtn">Iniciar sesión</button><button class="ghost" id="signupBtn">Crear cuenta</button></div>
     <p class="sub" style="margin-top:12px">Instalar en iPhone: Safari → Compartir → Añadir a pantalla de inicio. Abre Medicina desde el ícono para recibir avisos (iOS 16.4+).</p>
   </div>
+
   <div id="app" class="hidden">
-    <div class="card"><div class="slot"><div><div class="lbl">☀ Por la mañana</div><div class="time">7:00 AM</div><div>Primera dosis</div><div class="status" id="status-am"></div></div>
+    <div class="card"><div class="slot"><div><div class="lbl">☀ Por la mañana</div><div class="time" id="time-am">7:00 AM</div><div>Primera dosis</div><div class="status" id="status-am"></div></div>
     <button id="btn-am">✓ Marcar como dada</button></div></div>
-    <div class="card"><div class="slot"><div><div class="lbl">☾ Por la noche</div><div class="time">8:00 PM</div><div>Segunda dosis</div><div class="status" id="status-pm"></div></div>
+
+    <div class="card"><div class="slot"><div><div class="lbl">☾ Por la noche</div><div class="time" id="time-pm">8:00 PM</div><div>Segunda dosis</div><div class="status" id="status-pm"></div></div>
     <button id="btn-pm">✓ Marcar como dada</button></div></div>
+
     <div class="card"><div class="lbl">✎ Nota de hoy</div>
     <textarea id="note" maxlength="500" placeholder="Escribe una nota para hoy…"></textarea>
     <div class="row"><button class="ghost" id="saveNote">Guardar nota</button></div></div>
+
     <div class="card"><div class="lbl">Seguimiento · últimos 7 días</div><div class="hist" id="hist" style="margin-top:10px"></div></div>
+
+
+    <div class="card"><div class="lbl">Frasco · dosis restantes</div>
+    <p class="sub" id="bottleInfo">Configura la dosis y el frasco para saber cuándo pedir el refill.</p>
+    <div class="row"><input id="doseMl" type="number" step="any" min="0" placeholder="Dosis (ml/cc)"><input id="bottleMl" type="number" step="any" min="0" placeholder="Frasco (ml/cc)"></div>
+    <div class="row"><button class="ghost" id="saveBottle">Guardar frasco</button><button class="ghost" id="newBottle">Frasco nuevo (lleno)</button></div></div>
+
+    <div class="card"><div class="lbl">Horarios de aviso</div>
+    <p class="sub">Cámbialos cuando quieras, por ejemplo en vacaciones. Los recordatorios parten a esa hora y se repiten cada 15 minutos por 4 horas si la dosis sigue pendiente.</p>
+    <div class="row"><input id="amTime" type="time"><input id="pmTime" type="time"></div>
+    <div class="row"><button class="ghost" id="saveTimes">Guardar horarios</button></div></div>
+
     <div class="card"><div class="lbl">Avisos en este teléfono</div>
     <p class="sub" id="pushStatus">Activa los avisos para recibir recordatorios si una dosis sigue pendiente.</p>
     <div class="row"><button id="pushBtn">Activar avisos en este teléfono</button></div></div>
   </div>
   <p class="sub" style="text-align:center">Hecha para cuidar en equipo. ♥</p>
 </div>
+
 <script>
 const SUPABASE_URL='https://zuxkagylkzdhtsdcwrym.supabase.co';
 const SUPABASE_KEY='sb_publishable_EJH8sFVc0TjvUFerPCs9Mg_MSDE9gCO';
@@ -72,11 +91,13 @@ const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 const $=id=>document.getElementById(id);
 const NAMES={'oandresh95@gmail.com':'Oswaldo','paolavmvb@gmail.com':'Paola'};
 let user=null;
+
 function torontoToday(){return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Toronto',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}
 function fmtTime(iso){return new Intl.DateTimeFormat('es',{timeZone:'America/Toronto',hour:'numeric',minute:'2-digit'}).format(new Date(iso));}
 function showMsg(t,kind){const m=$('msg');m.textContent=t;m.className='msg '+(kind||'warn');}
 function clearMsg(){$('msg').className='msg';}
 $('todayLabel').textContent=new Intl.DateTimeFormat('es',{timeZone:'America/Toronto',weekday:'long',day:'numeric',month:'long'}).format(new Date());
+
 async function refresh(){
   if(!user)return;
   const today=torontoToday();
@@ -99,13 +120,28 @@ async function refresh(){
     div.innerHTML=new Intl.DateTimeFormat('es',{timeZone:'America/Toronto',weekday:'short'}).format(dt)+'<br>'+(day.some(x=>x.slot==='am')?'☀✓':'☀·')+' '+(day.some(x=>x.slot==='pm')?'☾✓':'☾·');
     hist.appendChild(div);
   }
+  const {data:cfg}=await sb.from('med_settings').select('*').eq('id',1).maybeSingle();
+  if(cfg){
+    const fmt=t=>{const[h,m]=t.split(':').map(Number);const ap=h>=12?'PM':'AM';return ((h+11)%12+1)+':'+String(m).padStart(2,'0')+' '+ap;};
+    $('time-am').textContent=fmt(cfg.am_time);$('time-pm').textContent=fmt(cfg.pm_time);
+    if(document.activeElement!==$('amTime'))$('amTime').value=cfg.am_time;
+    if(document.activeElement!==$('pmTime'))$('pmTime').value=cfg.pm_time;
+    if(cfg.dose_ml&&cfg.remaining_ml!=null){
+      const left=Math.floor(cfg.remaining_ml/cfg.dose_ml);
+      $('bottleInfo').innerHTML='Quedan <b>'+left+' dosis</b> ('+cfg.remaining_ml+' ml/cc, dosis de '+cfg.dose_ml+').'+(left<=6?' <span class="pending">Pide el refill pronto.</span>':'');
+    }
+    if(document.activeElement!==$('doseMl')&&cfg.dose_ml)$('doseMl').value=cfg.dose_ml;
+    if(document.activeElement!==$('bottleMl')&&cfg.bottle_ml)$('bottleMl').value=cfg.bottle_ml;
+  }
   const {data:note}=await sb.from('med_notes').select('*').eq('note_date',today).maybeSingle();
   if(note&&document.activeElement!==$('note'))$('note').value=note.note||'';
 }
+
 async function mark(slot){
   const btn=$('btn-'+slot);btn.disabled=true;
   const {error}=await sb.from('med_doses').insert({dose_date:torontoToday(),slot,given_by:user.email});
   if(error&&error.code!=='23505')showMsg('No se pudo registrar. Intenta de nuevo.');
+  else{try{await sb.functions.invoke('super-responder',{body:{notify:{slot,by:user.email}}});}catch(e){}}
   await refresh();
 }
 $('btn-am').onclick=()=>mark('am');
@@ -113,6 +149,23 @@ $('btn-pm').onclick=()=>mark('pm');
 $('saveNote').onclick=async()=>{
   const {error}=await sb.from('med_notes').upsert({note_date:torontoToday(),note:$('note').value,updated_by:user.email,updated_at:new Date().toISOString()});
   showMsg(error?'No se pudo guardar la nota.':'Nota guardada.',error?'warn':'ok');
+};
+
+$('saveTimes').onclick=async()=>{
+  const {error}=await sb.from('med_settings').update({am_time:$('amTime').value,pm_time:$('pmTime').value}).eq('id',1);
+  showMsg(error?'No se pudieron guardar los horarios.':'Horarios guardados.',error?'warn':'ok');refresh();
+};
+$('saveBottle').onclick=async()=>{
+  const dose=parseFloat($('doseMl').value),bottle=parseFloat($('bottleMl').value);
+  if(!dose||!bottle){showMsg('Escribe la dosis y el tamaño del frasco.');return;}
+  const {error}=await sb.from('med_settings').update({dose_ml:dose,bottle_ml:bottle,remaining_ml:bottle}).eq('id',1);
+  showMsg(error?'No se pudo guardar el frasco.':'Frasco guardado como lleno.',error?'warn':'ok');refresh();
+};
+$('newBottle').onclick=async()=>{
+  const {data:cfg}=await sb.from('med_settings').select('*').eq('id',1).maybeSingle();
+  if(!cfg||!cfg.bottle_ml){showMsg('Primero guarda la dosis y el tamaño del frasco.');return;}
+  const {error}=await sb.from('med_settings').update({remaining_ml:cfg.bottle_ml}).eq('id',1);
+  showMsg(error?'No se pudo reiniciar el frasco.':'Frasco nuevo registrado.',error?'warn':'ok');refresh();
 };
 $('loginBtn').onclick=async()=>{
   const {error}=await sb.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});
@@ -125,6 +178,7 @@ $('signupBtn').onclick=async()=>{
   if(!data.session)showMsg('Cuenta creada. Revisa tu correo para confirmarla y luego inicia sesión.','ok');
 };
 $('logoutBtn').onclick=()=>sb.auth.signOut();
+
 sb.auth.onAuthStateChange((_e,session)=>{
   user=session?session.user:null;
   $('authCard').classList.toggle('hidden',!!user);
@@ -134,6 +188,7 @@ sb.auth.onAuthStateChange((_e,session)=>{
 });
 setInterval(refresh,60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
+
 function urlB64ToUint8(s){const p='='.repeat((4-s.length%4)%4);const b=(s+p).replace(/-/g,'+').replace(/_/g,'/');const raw=atob(b);return Uint8Array.from([...raw].map(c=>c.charCodeAt(0)));}
 async function checkPush(){
   if(!('serviceWorker' in navigator)||!('PushManager' in window)){$('pushStatus').textContent='Este navegador no soporta avisos. En iPhone, instala la app en la pantalla de inicio (iOS 16.4+).';return;}
